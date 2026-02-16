@@ -1,12 +1,13 @@
 # Rui Santos & Sara Santos - Random Nerd Tutorials
 # Complete project details at https://RandomNerdTutorials.com/raspberry-pi-pico-i2c-lcd-display-micropython/
 
-from machine import Pin, SoftI2C
+from machine import Pin, SoftI2C, Timer
 from pico_i2c_lcd import I2cLcd
 import time
 from time import sleep
 import ujson
 import utime
+
 
 # Define the LCD I2C address and dimensions
 I2C_ADDR = 0x27
@@ -16,6 +17,19 @@ I2C_NUM_COLS = 16
 # Initialize I2C and LCD objects
 i2c = SoftI2C(sda=Pin(4), scl=Pin(5), freq=400000)
 lcd = I2cLcd(i2c, I2C_ADDR, I2C_NUM_ROWS, I2C_NUM_COLS)
+button = Pin(21, Pin.IN, Pin.PULL_DOWN)
+
+IS_SCROLL_PAUSED = False
+def button_pressed(pin):
+    global IS_SCROLL_PAUSED
+    print(f"button pressed, is scroll paused {IS_SCROLL_PAUSED}")
+    IS_SCROLL_PAUSED = not IS_SCROLL_PAUSED
+    sleep(0.1)
+    print(f"now it is {IS_SCROLL_PAUSED}")
+
+
+# Attach the interrupt to the button's rising edge
+button.irq(trigger=Pin.IRQ_RISING, handler=button_pressed)
 
 cached_quotes = None
 cached_time_of_day = None
@@ -88,32 +102,52 @@ def get_quote_for_current_time(current_time):
 #         lcd.putstr(message[i:i + I2C_NUM_COLS])
 #         sleep(delay)
 
-def scroll_message(message, current_time_string, delay=0.1, shorten_for_testing=False):
+def scroll_message(message, scroll_start_time, delay=0.1, shorten_for_testing=False):
     if shorten_for_testing:
         print("shortening for testing")
-    lcd.move_to(0, 1)
-    lcd.putstr(current_time_string)
+    
+    
     message_in_words = message.split()
-    i = 0
+    i = 0 # word index
+    display_counter = 0 # how many times anything has been displayed
     while i < len(message_in_words):
-        text_to_display = ""
+        
+        current_time = utime.localtime()
+        current_time_string = f"{current_time[3]:02d}:{current_time[4]:02d}:{current_time[5]:02d}"
+        lcd.move_to(0, 1)
+        lcd.putstr(current_time_string)
+
+        if IS_SCROLL_PAUSED:
+            continue
+        
+        if (current_time[4] != scroll_start_time[4]):
+            lcd.clear()
+            lcd.move_to(0, 0)
+            lcd.putstr(">>>>>>")
+            break
+        text_to_display = "> " if display_counter == 0 else ""
         next_new_word = ""
         new_word = message_in_words[i]
         if i < len(message_in_words) - 1:
             i += 1
             next_new_word = message_in_words[i]
-        if len(new_word + " " + next_new_word) <= I2C_NUM_COLS:
-            text_to_display = new_word + " " + next_new_word
+        
+        length_check_str = " "
+        if display_counter == 0:
+            length_check_str = ">  "
+        if len(new_word + length_check_str + next_new_word) <= I2C_NUM_COLS:
+            text_to_display += new_word + " " + next_new_word
         else:
             # if word doesn't fit, make sure counter doesn't use up that word
             i -= 1
-            # handle case where entire word doesn't fit
+            # todo: handle case where entire word doesn't fit
             text_to_display = new_word
         text_to_display = " " * max((I2C_NUM_COLS - len(text_to_display)), 0) + text_to_display
         # lcd.clear()
         lcd.move_to(0, 0)
         lcd.putstr(text_to_display)
         i += 1
+        display_counter += 1
         # print(f"showed {text_to_display}, index {i}, len {len(message_in_words)}")
         sleep(delay)
         if shorten_for_testing:
@@ -128,63 +162,25 @@ def scroll_message(message, current_time_string, delay=0.1, shorten_for_testing=
     #     lcd.putstr(new_word)
     #     sleep(delay)
     
-# def scroll_message(message, current_time, delay=0.3):
-#     lcd.move_to(0, 1)
-#     lcd.putstr(current_time)
-    
-#     words = message.split()
-#     display_buffer = []  # List to hold words currently on display
-    
-#     for word in words:
-#         # Add the new word to the buffer
-#         display_buffer.append(word)
-        
-#         # Build the display string from the buffer
-#         display_text = " ".join(display_buffer)
-        
-#         # If the text is too long, remove words from the beginning
-#         while len(display_text) > I2C_NUM_COLS:
-#             display_buffer.pop(0)  # Remove the first word
-#             display_text = " ".join(display_buffer)
-        
-#         # Pad with spaces on the left if needed to right-align
-#         if len(display_text) < I2C_NUM_COLS:
-#             display_text = " " * (I2C_NUM_COLS - len(display_text)) + display_text
-        
-#         lcd.move_to(0, 0)
-#         lcd.putstr(display_text)
-#         sleep(delay)
-    
-#     # Clear out remaining words by scrolling them off the left
-#     while len(display_buffer) > 0:
-#         display_buffer.pop(0)
-#         if display_buffer:
-#             display_text = " ".join(display_buffer)
-#             display_text = " " * (I2C_NUM_COLS - len(display_text)) + display_text
-#         else:
-#             display_text = " " * I2C_NUM_COLS
-        
-#         lcd.move_to(0, 0)
-#         lcd.putstr(display_text)
-#         sleep(delay)
+
 
 try:
     i = 0
     while True:
-        localtime = utime.localtime()
-        current_time = (2026, 2, 16, 5, 59, 10, 1, 1) if i % 2 == 0 else (2026, 2, 16, 6, 00, 10, 1, 1)
+        current_time = utime.localtime()
+        # current_time = (2026, 2, 16, 5, 59, 10, 1, 1) if i % 2 == 0 else (2026, 2, 16, 6, 00, 10, 1, 1)
 
 
         current_quote = get_quote_for_current_time(current_time)
 
-        current_time_string = f"{current_time[3]:02d}:{current_time[4]:02d}"
-        print(f"filling in time for testing {current_time_string}")
+        # current_time_string = f"{current_time[3]:02d}:{current_time[4]:02d}"
+        # print(f"filling in time for testing {current_time_string}")
 
         # lcd.clear()
         # lcd.move_to(0, 1)
         # lcd.putstr(current_time)
 
-        scroll_message(current_quote, current_time_string, shorten_for_testing=True)
+        scroll_message(current_quote, current_time, shorten_for_testing=False)
         sleep(1)
         i += 1
 
