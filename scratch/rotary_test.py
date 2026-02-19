@@ -1,5 +1,5 @@
 import time  
-from rotary_irq_rp2 import RotaryIRQ  
+from time_quote.modules.rotary_irq_rp2 import RotaryIRQ  
 from machine import Pin  
 SW=Pin(13,Pin.IN,Pin.PULL_UP)  
 r = RotaryIRQ(pin_num_dt=15,  

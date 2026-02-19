@@ -2,7 +2,7 @@
 # Complete project details at https://RandomNerdTutorials.com/raspberry-pi-pico-i2c-lcd-display-micropython/
 
 from machine import Pin, SoftI2C
-from pico_i2c_lcd import I2cLcd
+from time_quote.modules.pico_i2c_lcd import I2cLcd
 import time
 from time import sleep
 import ujson

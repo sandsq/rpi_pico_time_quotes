@@ -2,7 +2,7 @@
 import utime
 import gc
 
-from lcd_api import LcdApi
+from time_quote.modules.lcd_api import LcdApi
 from machine import I2C
 
 # PCF8574 pin definitions
